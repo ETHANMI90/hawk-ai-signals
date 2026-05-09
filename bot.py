@@ -24,13 +24,19 @@ SYMBOLS = [
 ]
 
 TIMEFRAME = "15m"
-LIMIT = 100
+LIMIT = 200
 
 # =========================
 # EXCHANGE
 # =========================
 
 exchange = ccxt.binance()
+
+# =========================
+# DUPLICATE SIGNAL PROTECTION
+# =========================
+
+last_signals = {}
 
 # =========================
 # SEND TELEGRAM MESSAGE
@@ -75,9 +81,18 @@ async def main():
                     ]
                 )
 
+                # =========================
+                # INDICATORS
+                # =========================
+
                 ema_50 = EMAIndicator(
                     close=df["close"],
                     window=50
+                ).ema_indicator()
+
+                ema_200 = EMAIndicator(
+                    close=df["close"],
+                    window=200
                 ).ema_indicator()
 
                 rsi = RSIIndicator(
@@ -86,55 +101,101 @@ async def main():
                 ).rsi()
 
                 df["ema50"] = ema_50
+                df["ema200"] = ema_200
                 df["rsi"] = rsi
+
+                # =========================
+                # LAST VALUES
+                # =========================
 
                 last_close = df["close"].iloc[-1]
                 last_ema50 = df["ema50"].iloc[-1]
+                last_ema200 = df["ema200"].iloc[-1]
                 last_rsi = df["rsi"].iloc[-1]
 
                 signal = None
 
-                # BUY CONDITION
+                # =========================
+                # BUY CONDITIONS
+                # =========================
+
                 if (
                     last_close > last_ema50
+                    and last_close > last_ema200
                     and last_rsi > 55
                     and last_rsi < 70
                 ):
                     signal = "BUY"
 
-                # SELL CONDITION
+                # =========================
+                # SELL CONDITIONS
+                # =========================
+
                 elif (
                     last_close < last_ema50
+                    and last_close < last_ema200
                     and last_rsi < 45
                     and last_rsi > 30
                 ):
                     signal = "SELL"
 
-                # SEND ALERT
-                if signal:
+                # =========================
+                # SEND ONLY NEW SIGNALS
+                # =========================
+
+                previous_signal = last_signals.get(SYMBOL)
+
+                if signal and signal != previous_signal:
+
+                    entry = round(last_close, 2)
+
+                    # BUY TP/SL
+                    if signal == "BUY":
+
+                        sl = round(entry * 0.992, 2)
+                        tp1 = round(entry * 1.008, 2)
+                        tp2 = round(entry * 1.015, 2)
+
+                    # SELL TP/SL
+                    else:
+
+                        sl = round(entry * 1.008, 2)
+                        tp1 = round(entry * 0.992, 2)
+                        tp2 = round(entry * 0.985, 2)
 
                     message = f'''
 🚀 HAWK AI SIGNALS 🚀
 
 📊 Pair: {SYMBOL}
-⏰ Timeframe: 15m
-
-💰 Price: {round(last_close, 2)}
-📈 EMA50: {round(last_ema50, 2)}
-⚡ RSI: {round(last_rsi, 2)}
+⏰ Timeframe: {TIMEFRAME}
 
 🔥 SIGNAL: {signal}
 
-✅ High Probability Setup Detected
+💰 Entry: {entry}
+
+🎯 TP1: {tp1}
+🎯 TP2: {tp2}
+
+🛑 Stop Loss: {sl}
+
+📈 EMA50: {round(last_ema50, 2)}
+📉 EMA200: {round(last_ema200, 2)}
+⚡ RSI: {round(last_rsi, 2)}
+
+✅ High Probability Setup
+✅ Trend Confirmed
+✅ Risk Managed
 '''
 
                     await send_message(message)
 
-                    print(f"{SYMBOL} signal sent!")
+                    print(f"{SYMBOL} {signal} signal sent!")
+
+                    last_signals[SYMBOL] = signal
 
                 else:
 
-                    print(f"{SYMBOL} → No valid setup.")
+                    print(f"{SYMBOL} → No new valid setup.")
 
             await asyncio.sleep(300)
 
