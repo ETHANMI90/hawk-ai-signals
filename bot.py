@@ -4,6 +4,8 @@ from ta.trend import EMAIndicator
 from ta.momentum import RSIIndicator
 from telegram import Bot
 import asyncio
+from flask import Flask
+from threading import Thread
 
 # =========================
 # TELEGRAM SETTINGS
@@ -73,10 +75,6 @@ async def main():
                     ]
                 )
 
-                # =========================
-                # INDICATORS
-                # =========================
-
                 ema_50 = EMAIndicator(
                     close=df["close"],
                     window=50
@@ -90,17 +88,9 @@ async def main():
                 df["ema50"] = ema_50
                 df["rsi"] = rsi
 
-                # =========================
-                # LAST VALUES
-                # =========================
-
                 last_close = df["close"].iloc[-1]
                 last_ema50 = df["ema50"].iloc[-1]
                 last_rsi = df["rsi"].iloc[-1]
-
-                # =========================
-                # SIGNAL LOGIC
-                # =========================
 
                 signal = None
 
@@ -120,10 +110,7 @@ async def main():
                 ):
                     signal = "SELL"
 
-                # =========================
-                # SEND ALERT ONLY IF VALID
-                # =========================
-
+                # SEND ALERT
                 if signal:
 
                     message = f'''
@@ -149,7 +136,6 @@ async def main():
 
                     print(f"{SYMBOL} → No valid setup.")
 
-            # WAIT 5 MINUTES
             await asyncio.sleep(300)
 
         except Exception as e:
@@ -157,5 +143,28 @@ async def main():
             print("Error:", e)
 
             await asyncio.sleep(60)
+
+# =========================
+# KEEP RENDER ALIVE
+# =========================
+
+app = Flask('')
+
+@app.route('/')
+def home():
+    return "Hawk AI Signals Bot Running!"
+
+def run_web():
+    app.run(host='0.0.0.0', port=10000)
+
+def keep_alive():
+    t = Thread(target=run_web)
+    t.start()
+
+# =========================
+# START BOT
+# =========================
+
+keep_alive()
 
 asyncio.run(main())
